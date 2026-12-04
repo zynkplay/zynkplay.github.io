@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Post to TikTok — ZynkPlay Cortes</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .grade { display:grid; grid-template-columns: 300px 1fr; gap:24px; align-items:start; }
+  @media (max-width: 720px) { .grade { grid-template-columns: 1fr; } }
+  video { width:100%; border-radius:12px; background:#000; aspect-ratio:9/16; }
+  label { display:block; font-weight:600; margin:16px 0 6px; }
+  select, textarea { width:100%; background:#0f0f14; color:var(--text); border:1px solid #33333d; border-radius:8px; padding:10px; font:inherit; }
+  textarea { min-height:90px; }
+  .linha { display:flex; align-items:center; justify-content:space-between; padding:8px 0; border-bottom:1px solid #26262e; }
+  .linha.desab { opacity:.45; }
+  .conta { display:flex; align-items:center; gap:12px; }
+  .conta img { width:44px; height:44px; border-radius:50%; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:10px; padding:12px 20px; font:inherit; font-weight:700; cursor:pointer; }
+  button:disabled { background:#3a3a44; cursor:not-allowed; }
+  .aviso { background:#1d1d26; border-left:3px solid var(--accent); padding:10px 14px; border-radius:6px; font-size:14px; color:var(--muted); margin-top:12px; }
+  .sub { margin-left:22px; }
+  #status { margin-top:16px; font-weight:600; }
+</style>
+</head>
+<body>
+<main style="max-width:960px">
+  <header>
+    <a class="logo" href="./">Zynk<span>Play</span></a>
+    <nav><a href="privacidade.html">Privacy</a><a href="termos.html">Terms</a></nav>
+  </header>
+  <h1>Post a clip to TikTok</h1>
+  <p class="muted">ZynkPlay Cortes — internal tool. Runs together with the local ZynkPlay Cortes app on this computer.</p>
+
+  <div id="desconectado" class="card" hidden>
+    <p>Connect the ZynkPlay TikTok account to continue.</p>
+    <button id="btnLogin">Continue with TikTok</button>
+  </div>
+  <div id="semApp" class="card" hidden><p>The local ZynkPlay Cortes app is not running on this computer.</p></div>
+
+  <div id="painel" hidden>
+    <div class="card conta">
+      <img id="avatar" alt="">
+      <div><div class="muted">Posting to TikTok as</div><strong id="nick"></strong></div>
+    </div>
+    <div class="grade">
+      <div>
+        <label for="video">Clip</label>
+        <select id="video"></select>
+        <video id="preview" controls playsinline></video>
+      </div>
+      <div>
+        <label for="titulo">Caption</label>
+        <textarea id="titulo" maxlength="2200"></textarea>
+
+        <label for="privacidade">Who can view this video</label>
+        <select id="privacidade"><option value="" selected disabled>Select privacy</option></select>
+
+        <label>Allow users to</label>
+        <div class="linha" id="lComent"><span>Comment</span><input type="checkbox" id="coment"></div>
+        <div class="linha" id="lDueto"><span>Duet</span><input type="checkbox" id="dueto"></div>
+        <div class="linha" id="lCostura"><span>Stitch</span><input type="checkbox" id="costura"></div>
+
+        <label>Commercial content</label>
+        <div class="linha"><span>Disclose video content</span><input type="checkbox" id="divulgar"></div>
+        <div id="opcoesMarca" class="sub" hidden>
+          <div class="linha"><span>Your brand</span><input type="checkbox" id="suaMarca"></div>
+          <div class="linha"><span>Branded content</span><input type="checkbox" id="marcaParceira"></div>
+          <div class="aviso" id="avisoMarca">Turn on to disclose that this video promotes goods or services in exchange for something of value.</div>
+        </div>
+
+        <div class="aviso" id="consentimento">By posting, you agree to TikTok's
+          <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.</div>
+
+        <p style="margin-top:18px"><button id="btnPostar" disabled>Post to TikTok</button></p>
+        <div id="status"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+const API = "http://localhost:8765";
+const $ = (id) => document.getElementById(id);
+let conta = null;
+
+async function api(caminho, corpo) {
+  const r = await fetch(API + caminho, corpo ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corpo)} : {});
+  return r.json();
+}
+
+function rotulo(p) {
+  return {PUBLIC_TO_EVERYONE: "Everyone", MUTUAL_FOLLOW_FRIENDS: "Friends", FOLLOWER_OF_CREATOR: "Followers", SELF_ONLY: "Only me"}[p] || p;
+}
+
+function atualizarMarca() {
+  const on = $("divulgar").checked;
+  $("opcoesMarca").hidden = !on;
+  const sua = $("suaMarca").checked, parc = $("marcaParceira").checked;
+  // Branded content não pode ser privado
+  [...$("privacidade").options].forEach(o => { if (o.value === "SELF_ONLY") o.disabled = on && parc; });
+  if (on && parc && $("privacidade").value === "SELF_ONLY") $("privacidade").value = "";
+  $("avisoMarca").textContent = !on ? "" : parc ? "Your video will be labeled as \"Paid partnership\"."
+    : sua ? "Your video will be labeled as \"Promotional content\"." : "You need to indicate if your content promotes yourself, a third party, or both.";
+  $("consentimento").innerHTML = "By posting, you agree to TikTok's " + (on && parc
+    ? '<a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank">Branded Content Policy</a> and '
+    : "") + '<a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank">Music Usage Confirmation</a>.';
+  validar();
+}
+
+function validar() {
+  const marcaOk = !$("divulgar").checked || $("suaMarca").checked || $("marcaParceira").checked;
+  $("btnPostar").disabled = !($("privacidade").value && $("titulo").value.trim() && marcaOk && conta);
+}
+
+async function iniciar() {
+  try { conta = await api("/api/conta"); } catch (e) { $("semApp").hidden = false; return; }
+  if (!conta.conectado) { $("desconectado").hidden = false; return; }
+  $("painel").hidden = false;
+  $("avatar").src = conta.creator_avatar_url;
+  $("nick").textContent = conta.creator_nickname + " (@" + conta.creator_username + ")";
+  conta.privacy_level_options.forEach(p => $("privacidade").add(new Option(rotulo(p), p)));
+  [["coment", "lComent", conta.comment_disabled], ["dueto", "lDueto", conta.duet_disabled], ["costura", "lCostura", conta.stitch_disabled]]
+    .forEach(([c, l, off]) => { if (off) { $(c).disabled = true; $(l).classList.add("desab"); } });
+  const vids = await api("/api/videos");
+  vids.forEach(v => $("video").add(new Option(v.titulo, v.arquivo)));
+  const trocar = () => { const v = vids.find(x => x.arquivo === $("video").value);
+    $("preview").src = API + "/video?f=" + encodeURIComponent(v.arquivo);
+    $("titulo").value = v.titulo + "\n\nLive: LOUD Coringa (YouTube) #gta6 #coringa #gtavi"; validar(); };
+  $("video").onchange = trocar; trocar();
+}
+
+$("btnLogin").onclick = async () => { const r = await api("/api/login"); location.href = r.url; };
+["privacidade", "titulo"].forEach(id => $(id).addEventListener("input", validar));
+["divulgar", "suaMarca", "marcaParceira"].forEach(id => $(id).addEventListener("change", atualizarMarca));
+$("btnPostar").onclick = async () => {
+  $("btnPostar").disabled = true;
+  $("status").textContent = "Uploading to TikTok…";
+  const r = await api("/api/postar", {arquivo: $("video").value, titulo: $("titulo").value, privacidade: $("privacidade").value,
+    comentarios: $("coment").checked, dueto: $("dueto").checked, costura: $("costura").checked,
+    sua_marca: $("suaMarca").checked, marca_parceira: $("marcaParceira").checked});
+  if (r.erro) { $("status").textContent = "TikTok returned an error: " + (r.erro.message || JSON.stringify(r.erro)); validar(); return; }
+  for (let i = 0; i < 60; i++) {
+    const s = await api("/api/status?id=" + encodeURIComponent(r.publish_id));
+    $("status").textContent = "Status: " + (s.status || "processing") + (s.status === "PUBLISH_COMPLETE"
+      ? " ✅ Posted! It may take a few minutes for the video to appear on the profile." : "");
+    if (s.status === "PUBLISH_COMPLETE" || s.status === "FAILED") break;
+    await new Promise(res => setTimeout(res, 5000));
+  }
+};
+iniciar();
+</script>
+</body>
+</html>

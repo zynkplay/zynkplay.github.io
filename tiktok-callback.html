@@ -14,12 +14,14 @@
   <p id="msg" class="muted">Pode fechar esta aba. O ZynkPlay Cortes vai concluir a conexão.</p>
 </main>
 <script>
-  // Página de retorno do login do TikTok (redirect URI). Não envia nada para lugar nenhum:
-  // o código fica só na barra de endereço, de onde a ferramenta local o lê.
+  // Página de retorno do login do TikTok (redirect URI). Não envia nada para servidor externo:
+  // repassa o código só para a ferramenta local do ZynkPlay, rodando neste mesmo computador.
   var p = new URLSearchParams(location.search);
   if (p.get("error")) {
     document.getElementById("titulo").textContent = "Autorização não concluída";
     document.getElementById("msg").textContent = "O TikTok informou: " + (p.get("error_description") || p.get("error"));
+  } else if (p.get("code") && (p.get("state") || "").indexOf("zynk-") === 0) {
+    location.replace("http://localhost:8765/callback" + location.search);
   }
 </script>
 </body>
